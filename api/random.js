@@ -3,7 +3,7 @@
 // `withoutGenres` / `noAnime` : exclusions permanentes des réglages (jamais proposés).
 // `flavor` restreint le tirage à un profil : un classique, une pépite peu connue, un titre facile à regarder.
 // `withGenres` / `fromYear` / `toYear` filtrent strictement (une « envie » ponctuelle : un des genres, sortie dans la période).
-// Renvoie ~20 à 60 candidats dispo sur une des plateformes (tirée au hasard, à parts égales), ordonnés du plus au moins probable.
+// Renvoie ~20 à 60 candidats, à parts égales entre les plateformes, ordonnés du plus au moins probable.
 // Sans goûts : une page TMDB aléatoire. Avec `genres` (ordre = préférence) et `people` (films
 // uniquement : TMDB ne filtre pas les séries par personne), on ajoute des pages « du même genre »
 // et « avec les mêmes personnes », puis un tirage pondéré favorise ce qui colle aux goûts
@@ -15,12 +15,14 @@ const MAX_PAGE = 500; // plafond TMDB sur /discover
 const TASTE_PAGES = 25; // pages « goûts » : on reste dans les 500 plus populaires
 const PEOPLE_BONUS = 3;
 const AVOID_PENALTY = 3; // un genre pas aimé divise le poids par 4
+const MAX_PROVIDERS = 5; // au-delà, 5 plateformes tirées au hasard par requête (quota TMDB)
 
 const ANIME_KEYWORD = 210024; // mot-clé TMDB « anime »
 const ANIMATION = 16;
 // TMDB n'a pas de genre « animé » : mot-clé anime, et par sécurité animation en japonais.
 const isAnime = (r) => r.original_language === 'ja' && (r.genre_ids ?? []).includes(ANIMATION);
 
+const shuffle = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(([, v]) => v);
 const ids = (v) => (v ?? '').split(/[|,]/).filter((p) => /^\d+$/.test(p));
 
 export const GET = handle(async (q) => {
@@ -63,12 +65,11 @@ export const GET = handle(async (q) => {
       // Avec un filtre de genres strict, la page « goûts par genre » l'écraserait : la pondération suffit.
       genres.length && !withGenres.length ? randomPage(type, { ...p, with_genres: genres.slice(0, 3).join('|') }, TASTE_PAGES) : null,
     ]);
-  // Une plateforme au hasard par tirage : sinon le plus gros catalogue (Netflix) écrase les autres.
-  // Si elle n'a rien pour ces filtres, on retombe sur toutes les plateformes.
-  const one = providers[Math.floor(Math.random() * providers.length)];
-  let pages = await fetchPages({ ...params, with_watch_providers: one });
-  if (providers.length > 1 && !pages[0].length) pages = await fetchPages(params);
-  const [random, byPeople, byGenre] = pages;
+  // Une série de pages par plateforme : chacune apporte autant de candidats, sinon le plus gros
+  // catalogue (Netflix) écrase les autres. Le tirage pondéré choisit ensuite les meilleurs, toutes confondues.
+  const picked = shuffle(providers).slice(0, MAX_PROVIDERS);
+  const perProvider = await Promise.all(picked.map((id) => fetchPages({ ...params, with_watch_providers: id })));
+  const [random, byPeople, byGenre] = [0, 1, 2].map((i) => perProvider.flatMap((pages) => pages[i] ?? []));
 
   // Poids d'un genre : le 1er préféré vaut genres.length, le dernier 1.
   const genreWeight = new Map(genres.map((g, i) => [Number(g), genres.length - i]));
