@@ -161,8 +161,14 @@ export function periodLabel(period) {
 /**
  * Ce qu'on peut exclure de tous les tirages (réglage permanent, `filters.exclude`).
  * Les animés ne sont pas un genre TMDB : animation d'origine japonaise (cf. api/random.js).
+ * « Jeunesse » : genre Famille, plus Kids côté séries (10762, absent des thèmes).
+ * `movie` / `tv` : un id de genre TMDB ou une liste ; `theme` : thème de l'envie qui lève l'exclusion.
  */
-export const EXCLUDABLE = [{ key: 'anime', label: 'Animés', movie: 16, tv: 16 }, ...GENRES];
+export const EXCLUDABLE = [
+  { key: 'anime', label: 'Animés', movie: 16, tv: 16 },
+  { key: 'jeunesse', label: 'Jeunesse', movie: [10751], tv: [10762, 10751], theme: 'famille' },
+  ...GENRES.map((g) => (g.key === 'animation' ? { ...g, label: 'Dessins animés' } : g)),
+];
 
 /** Thèmes de l'envie qui existent pour ce type (films ou séries). */
 export const genresFor = (type, keys = []) => GENRES.filter((g) => g[type] && keys.includes(g.key));
@@ -171,11 +177,14 @@ export const genresFor = (type, keys = []) => GENRES.filter((g) => g[type] && ke
 export function filterParams(type, filters) {
   const [fromYear = '', toYear = ''] = (filters.period ?? '').split('-');
   const exclude = filters.exclude ?? [];
+  const themes = filters.genres ?? [];
   return {
     // L'envie du moment l'emporte : un thème coché n'est pas exclu en même temps.
     withoutGenres: [
       ...new Set(
-        genresFor(type, exclude.filter((k) => k !== 'anime' && !(filters.genres ?? []).includes(k))).map((g) => g[type]),
+        EXCLUDABLE.filter((e) => e.key !== 'anime' && e[type] && exclude.includes(e.key) && !themes.includes(e.theme ?? e.key)).flatMap(
+          (e) => e[type],
+        ),
       ),
     ].join('|'),
     noAnime: exclude.includes('anime') ? '1' : '',
