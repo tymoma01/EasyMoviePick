@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { passwordAuth } from '../sync.js';
+
+/** Identifiant + mot de passe : se connecter, ou créer son compte. */
+export function PasswordLogin() {
+  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const signup = mode === 'signup';
+  const switchMode = () => {
+    setMode(signup ? 'login' : 'signup');
+    setError(null);
+    setConfirm('');
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (signup && password !== confirm) return setError('Les deux mots de passe ne sont pas identiques.');
+    setBusy(true);
+    setError(null);
+    try {
+      await passwordAuth(mode, username.trim(), password);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="password-form" onSubmit={submit}>
+      <input
+        required
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder="Identifiant"
+        aria-label="Identifiant"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+      />
+      <input
+        type="password"
+        required
+        minLength={signup ? 8 : undefined}
+        autoComplete={signup ? 'new-password' : 'current-password'}
+        placeholder={signup ? 'Mot de passe (8 caractères min.)' : 'Mot de passe'}
+        aria-label="Mot de passe"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      {signup && (
+        <input
+          type="password"
+          required
+          autoComplete="new-password"
+          placeholder="Confirme le mot de passe"
+          aria-label="Confirmation du mot de passe"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+        />
+      )}
+      {error && (
+        <p className="password-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="btn btn-next" disabled={busy}>
+        {busy ? 'Un instant…' : signup ? 'Créer mon compte' : 'Se connecter'}
+      </button>
+      <p className="muted small">
+        {signup ? 'Déjà un compte ? ' : 'Pas encore de compte ? '}
+        <button type="button" className="link-button" onClick={switchMode}>
+          {signup ? 'Se connecter' : 'Créer un compte'}
+        </button>
+      </p>
+    </form>
+  );
+}
+
+/** Premier écran sur un appareil neuf : se connecter (ou créer son compte) pour retrouver son profil, ou essayer sans compte. */
+export default function Login({ onSkip }) {
+  return (
+    <div className="onboarding login">
+      <section className="onboarding-body login-body">
+        <h1 className="onboarding-title">Ce soir je regarde…</h1>
+        <p className="onboarding-sub">
+          Un film ou une série tiré au sort sur tes plateformes, selon tes goûts. Connecte-toi ou crée ton compte
+          pour retrouver tes goûts, tes plateformes et tes déjà vus sur tous tes appareils.
+        </p>
+        <PasswordLogin />
+        <button className="link-button" onClick={onSkip}>
+          Continuer sans compte
+        </button>
+        <p className="muted small">Sans compte, tout reste sur cet appareil. Tu pourras te connecter plus tard dans les réglages.</p>
+      </section>
+    </div>
+  );
+}

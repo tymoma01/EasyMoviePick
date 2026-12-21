@@ -1,0 +1,12 @@
+{
+  "name": "Ce soir je regarde…",
+  "short_name": "Ce soir",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1d3a",
+  "theme_color": "#1a1d3a",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
