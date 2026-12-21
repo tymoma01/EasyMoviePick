@@ -4,7 +4,7 @@
 // Sans DATABASE_URL ni AUTH_SECRET côté serveur, les comptes ne sont pas proposés.
 import { request } from './lib.js';
 
-const SYNCED_KEYS = ['emp.type', 'emp.providers', 'emp.filters', 'emp.seen', 'emp.onboarded'];
+const SYNCED_KEYS = ['emp.type', 'emp.providers', 'emp.filters', 'emp.seen', 'emp.onboarded', 'emp.draw'];
 const ACCOUNT_KEY = 'emp.account'; // `sub` du compte auquel appartiennent les données locales
 const DIRTY_KEY = 'emp.dirty'; // changements locaux pas encore envoyés
 const PUSH_DELAY = 1500;

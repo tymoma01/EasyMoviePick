@@ -25,6 +25,17 @@ const STAMP_MS = 520; // on laisse voir le tampon avant d'arracher
 const STAMPS = { [LIKED]: 'Aimé', [SEEN]: 'Vu', [DISLIKED]: 'Bof' };
 const MAX_SKIPS = 3; // « Autre » par proposition et par tirage ; « Déjà vu » ne compte pas
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const localDay = () => new Date().toLocaleDateString('sv'); // AAAA-MM-JJ, à l'heure locale
+
+/** Le tirage du jour pour ce type, prêt à afficher (`pos` ramené sur un ticket existant). */
+function restoreDraw(daily, t) {
+  const d = daily?.day === localDay() ? daily[t] : null;
+  if (!d) return null;
+  const slots = Object.fromEntries(
+    Object.entries(d.slots).map(([k, s]) => [k, { ...s, pos: Math.min(s.pos, Math.max(0, s.list.length - 1)) }]),
+  );
+  return { ...d, slots };
+}
 
 export default function App() {
   const [type, setType] = useLocalStorage('emp.type', 'movie');
@@ -49,15 +60,21 @@ export default function App() {
   const tasteKey = profile
     ? `${profile.genres.join('|')}/${profile.avoidGenres.join('|')}/${profile.people.join('|')}`
     : '';
-  const [rating, setRating] = useState(false); // le choix « aimé / sans plus / pas aimé » est ouvert
-  const [watching, setWatching] = useState(false); // « Je regarde » : le tirage est fini pour ce soir
+  // Un seul tirage par jour et par type : il est gardé (et resynchronisé) pour le retrouver après un rechargement.
+  // { day, movie?: { slots, active, watching }, tv?: … }
+  const [daily, setDaily] = useLocalStorage('emp.draw', null);
+  const [initial] = useState(() => restoreDraw(daily, type));
+  const todayDraw = restoreDraw(daily, type);
 
-  const [mode, setMode] = useState('home'); // 'home' | 'result'
+  const [rating, setRating] = useState(false); // le choix « aimé / sans plus / pas aimé » est ouvert
+  const [watching, setWatching] = useState(initial?.watching ?? false); // « Je regarde » : le tirage est fini pour ce soir
+
+  const [mode, setMode] = useState(initial ? 'result' : 'home'); // 'home' | 'result'
   // Un tirage = trois propositions (un classique, une pépite, un facile à regarder) ; on en montre une à la fois.
   // Chacune garde ses tickets passés avec « Autre » (`list`), pour pouvoir y revenir ; `pos` = ticket affiché
   // (`pos === list.length` pendant qu'on en tire un nouveau).
-  const [slots, setSlots] = useState({}); // flavor → { list, pos, skips }
-  const [active, setActive] = useState(FLAVORS[0].key);
+  const [slots, setSlots] = useState(initial?.slots ?? {}); // flavor → { list, pos, skips }
+  const [active, setActive] = useState(initial?.active ?? FLAVORS[0].key);
   const slot = slots[active] ?? { list: [], pos: 0, skips: 0 };
   const ticket = slot.list[slot.pos] ?? null;
   const shown = (k) => slots[k]?.list[slots[k].pos] ?? null;
@@ -77,6 +94,13 @@ export default function App() {
   useEffect(() => {
     pools.current = {};
   }, [providers, filters, tasteKey]);
+
+  // Sauvegarde le tirage affiché dès qu'il change (pas pendant un tirage, où un ticket peut manquer).
+  useEffect(() => {
+    if (mode !== 'result' || loading || !Object.keys(slots).length) return;
+    const day = localDay();
+    setDaily((d) => ({ ...(d?.day === day ? d : { day }), [type]: { slots, active, watching } }));
+  }, [mode, loading, slots, active, watching, type, setDaily]);
 
   /** `taken` : titres déjà retenus pour les autres tickets du tirage (complété ici, pour éviter les doublons). */
   const nextCandidate = useCallback(
@@ -145,6 +169,7 @@ export default function App() {
         setError('Choisis au moins une plateforme dans les réglages.');
         return;
       }
+      if (!only && restoreDraw(daily, type)) return; // déjà tiré aujourd'hui
       const id = ++requestId.current;
       const t = type;
       const keys = only ? [only] : FLAVORS.map((f) => f.key);
@@ -198,7 +223,7 @@ export default function App() {
       setStamped(false);
       setWatching(false);
     },
-    [seen, type, providers, ticket, slots, active, drawOne],
+    [seen, type, providers, ticket, slots, active, drawOne, daily],
   );
 
   const markSeen = async (statut) => {
@@ -291,10 +316,20 @@ export default function App() {
     setError(null);
   };
 
+  /** Réaffiche le tirage du jour (après « Terminé », un changement de type…). */
+  const showDraw = (d) => {
+    setSlots(d.slots);
+    setActive(d.active);
+    setWatching(d.watching);
+    setMode('result');
+  };
+
   const changeType = (t) => {
     if (t === type) return;
     setType(t);
     goHome();
+    const d = restoreDraw(daily, t);
+    if (d) showDraw(d);
   };
 
   const saveTaste = ({ rated: picked, providers: chosen }) => {
@@ -464,8 +499,8 @@ export default function App() {
           <div className="error" role="alert">
             <p>{error}</p>
             {mode === 'result' && (
-              <button className="text-button" onClick={() => draw()}>
-                Tirer à nouveau
+              <button className="text-button" onClick={() => draw(seen, active)}>
+                Réessayer
               </button>
             )}
           </div>
@@ -473,9 +508,18 @@ export default function App() {
 
         {mode === 'home' && (
           <div className="home-actions">
-            <button className="draw-button" onClick={() => draw()} disabled={loading}>
-              {loading ? 'Tirage…' : `Tirer ${noun}`}
-            </button>
+            {todayDraw ? (
+              <>
+                <button className="draw-button" onClick={() => showDraw(todayDraw)}>
+                  Revoir mon tirage
+                </button>
+                <p className="home-note">Tu as déjà tiré aujourd'hui. Nouveau tirage demain.</p>
+              </>
+            ) : (
+              <button className="draw-button" onClick={() => draw()} disabled={loading}>
+                {loading ? 'Tirage…' : `Tirer ${noun}`}
+              </button>
+            )}
             <p className="home-note">
               {seenCount > 0
                 ? `${seenCount} ${type === 'movie' ? 'film' : 'série'}${seenCount > 1 ? 's' : ''} déjà vu${type === 'tv' ? 'e' : ''}${seenCount > 1 ? 's' : ''}, écarté${type === 'tv' ? 'e' : ''}${seenCount > 1 ? 's' : ''} du tirage.`
