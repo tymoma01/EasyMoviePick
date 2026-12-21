@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import ProviderPicker from './ProviderPicker.jsx';
 import { GENRES, EXCLUDABLE, DECADES, periodRange, togglePeriod, periodLabel } from '../lib.js';
 import { LIKED, DISLIKED, SEEN, isRated } from '../taste.js';
-import { authAvailable, currentUser, logout, changePassword } from '../sync.js';
-import { PasswordLogin } from './Login.jsx';
+import { authAvailable, currentUser, logout, changePassword, lastSyncError } from '../sync.js';
+import { PasswordLogin, PasswordRules } from './Login.jsx';
+import { passwordError } from '../../lib/credentials.js';
 
 const RATINGS = [
   [LIKED, '♥', 'Aimé'],
@@ -245,10 +246,27 @@ function SeenList({ seen, setSeen, onRate }) {
 function AccountTab() {
   const user = currentUser();
   const [leaving, setLeaving] = useState(false);
+  const [logoutError, setLogoutError] = useState(null); // Error (avec `unsaved` si des changements seraient perdus)
+  const syncError = lastSyncError();
+  const leave = async (force = false) => {
+    setLeaving(true);
+    setLogoutError(null);
+    try {
+      await logout({ force });
+    } catch (e) {
+      setLogoutError(e);
+      setLeaving(false);
+    }
+  };
   if (!user) {
     return (
       <fieldset className="filter-group">
         <legend>Pas connecté</legend>
+        {syncError && (
+          <p className="password-error" role="alert">
+            {syncError}
+          </p>
+        )}
         <p className="muted small">
           Connecte-toi pour sauvegarder tes goûts, plateformes, filtres et déjà vus, et les retrouver sur tous tes
           appareils. Ce que tu as déjà fait ici est repris dans un compte neuf.
@@ -264,17 +282,28 @@ function AccountTab() {
         <p>
           Identifiant : <b>{user.name}</b>
         </p>
-        <p className="muted small">Tes données sont sauvegardées en ligne et synchronisées sur tes appareils.</p>
-        <button
-          className="pill"
-          disabled={leaving}
-          onClick={() => {
-            setLeaving(true);
-            logout();
-          }}
-        >
-          {leaving ? 'Déconnexion…' : 'Se déconnecter'}
-        </button>
+        {syncError ? (
+          <p className="password-error" role="alert">
+            {syncError}
+          </p>
+        ) : (
+          <p className="muted small">Tes données sont sauvegardées en ligne et synchronisées sur tes appareils.</p>
+        )}
+        {logoutError && (
+          <p className="password-error" role="alert">
+            {logoutError.message}
+          </p>
+        )}
+        <div className="pill-row">
+          <button className="pill" disabled={leaving} onClick={() => leave()}>
+            {leaving ? 'Déconnexion…' : 'Se déconnecter'}
+          </button>
+          {logoutError?.unsaved && (
+            <button className="pill" disabled={leaving} onClick={() => leave(true)}>
+              Se déconnecter quand même
+            </button>
+          )}
+        </div>
         <p className="muted small">Se déconnecter efface les données de cet appareil ; elles restent sur ton compte.</p>
       </fieldset>
       <fieldset className="filter-group">
@@ -304,7 +333,9 @@ function PasswordChange() {
   }
   const submit = async (e) => {
     e.preventDefault();
-    if (next !== confirm) return setMessage({ ok: false, text: 'Les deux nouveaux mots de passe ne sont pas identiques.' });
+    const problem =
+      passwordError(next) ?? (next !== confirm ? 'Les deux nouveaux mots de passe ne sont pas identiques.' : null);
+    if (problem) return setMessage({ ok: false, text: problem });
     setBusy(true);
     setMessage(null);
     try {
@@ -334,13 +365,13 @@ function PasswordChange() {
       <input
         type="password"
         required
-        minLength={8}
         autoComplete="new-password"
-        placeholder="Nouveau mot de passe (8 caractères min.)"
+        placeholder="Nouveau mot de passe"
         aria-label="Nouveau mot de passe"
         value={next}
         onChange={(e) => setNext(e.target.value)}
       />
+      <PasswordRules password={next} />
       <input
         type="password"
         required

@@ -5,7 +5,7 @@ import { tmdb, handle, json, parseType, positiveInt, HttpError, IMG, tasteOf, cr
 export const GET = handle(async (q) => {
   const type = parseType(q.get('type'));
   const id = positiveInt(q.get('id'));
-  if (!id) throw new HttpError(400, 'id invalide');
+  if (!id) throw new HttpError(400, 'Titre invalide : identifiant TMDB manquant ou incorrect.');
 
   const d = await tmdb(`/${type}/${id}`, {
     language: 'fr-FR',

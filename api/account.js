@@ -9,10 +9,8 @@ import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { handle, json, HttpError } from '../lib/tmdb.js';
 import { authEnabled, sessionCookie, requireUser } from '../lib/auth.js';
+import { passwordError, usernameError, MAX_PASSWORD } from '../lib/credentials.js';
 
-const USERNAME = /^[a-z0-9._-]{3,30}$/;
-const MIN_PASSWORD = 8;
-const MAX_PASSWORD = 200;
 const MAX_FAILURES = 10;
 const LOCK_MINUTES = 15;
 const KEY_LENGTH = 64;
@@ -37,26 +35,25 @@ async function checkPassword(password, stored) {
 const DUMMY_HASH = await hashPassword('dummy-password');
 
 export const POST = handle(async (q, request) => {
-  if (!authEnabled()) throw new HttpError(503, 'Comptes désactivés');
+  if (!authEnabled()) throw new HttpError(503, 'Les comptes ne sont pas activés sur ce serveur (DATABASE_URL ou AUTH_SECRET manquante).');
   let body;
   try {
     body = await request.json();
   } catch {
-    throw new HttpError(400, 'JSON invalide');
+    throw new HttpError(400, 'Données reçues illisibles (JSON invalide).');
   }
   const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
-  if (password.length > MAX_PASSWORD) throw new HttpError(400, 'Mot de passe trop long');
+  if (password.length > MAX_PASSWORD) throw new HttpError(400, `Mot de passe trop long (${MAX_PASSWORD} caractères maximum).`);
   if (body.action === 'signup') return signup(request, username, password);
   if (body.action === 'login') return login(request, username, password);
   if (body.action === 'password') return changePassword(request, password, body.newPassword);
-  throw new HttpError(400, 'action doit valoir signup, login ou password');
+  throw new HttpError(400, 'Action inconnue : « signup », « login » ou « password » attendue.');
 });
 
 async function signup(request, username, password) {
-  if (!USERNAME.test(username)) {
-    throw new HttpError(400, 'Identifiant : 3 à 30 caractères, lettres sans accent, chiffres, point, tiret ou _.');
-  }
+  const problem = usernameError(username);
+  if (problem) throw new HttpError(400, problem);
   checkNewPassword(password);
   const [row] = await db()`
     insert into users (username, password_hash) values (${username}, ${await hashPassword(password)})
@@ -66,10 +63,8 @@ async function signup(request, username, password) {
 }
 
 function checkNewPassword(password) {
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
-    throw new HttpError(400, `Mot de passe : au moins ${MIN_PASSWORD} caractères.`);
-  }
-  if (password.length > MAX_PASSWORD) throw new HttpError(400, 'Mot de passe trop long');
+  const problem = passwordError(password);
+  if (problem) throw new HttpError(400, problem);
 }
 
 /** Vérifie le mot de passe (avec blocage après trop d'échecs) ; lève 401 / 429 sinon. */
@@ -85,12 +80,14 @@ async function authenticate(username, password) {
         locked_until = case when failures + 1 >= ${MAX_FAILURES} then now() + make_interval(mins => ${LOCK_MINUTES}) else locked_until end
         where username = ${username}`;
     }
-    throw new HttpError(401, 'Identifiant ou mot de passe incorrect.');
+    throw new HttpError(401, 'Identifiant ou mot de passe incorrect. Pas encore de compte ? Crée-le avec « Créer un compte ».');
   }
   if (user.failures) await sql`update users set failures = 0 where username = ${username}`;
 }
 
 async function login(request, username, password) {
+  if (!username) throw new HttpError(400, 'Saisis ton identifiant.');
+  if (!password) throw new HttpError(400, 'Saisis ton mot de passe.');
   await authenticate(username, password);
   return connected(request, username);
 }

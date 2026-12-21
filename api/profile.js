@@ -21,14 +21,14 @@ export const GET = handle(async (q, request) => {
 export const PUT = handle(async (q, request) => {
   const user = await requireUser(request);
   const body = await request.text();
-  if (body.length > MAX_BYTES) throw new HttpError(413, 'Profil trop volumineux');
+  if (body.length > MAX_BYTES) throw new HttpError(413, 'Tes données dépassent 256 Ko et ne peuvent plus être sauvegardées : retire des titres de « Déjà vus ».');
   let data;
   try {
     ({ data } = JSON.parse(body));
   } catch {
-    throw new HttpError(400, 'JSON invalide');
+    throw new HttpError(400, 'Données reçues illisibles (JSON invalide).');
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'data doit être un objet');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'Données reçues illisibles (un objet « data » est attendu).');
   const [row] = await db()`
     insert into user_profiles (user_sub, data) values (${user.sub}, ${JSON.stringify(data)}::jsonb)
     on conflict (user_sub) do update set data = excluded.data, updated_at = now()

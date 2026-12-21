@@ -62,7 +62,7 @@ export default function Onboarding({ initialRated, initialProviders, onDone, onC
         providers,
       });
     } catch (e) {
-      setError(e.message);
+      setError(`Impossible d'analyser les titres choisis (genres, acteurs). ${e.message}`);
       setSaving(false);
     }
   };
@@ -255,7 +255,7 @@ function RateStep({ rated, toggle, remove, mode, setMode }) {
         </div>
       </div>
 
-      {searchError && <p className="muted small">La recherche n'a pas répondu ({searchError}). Réessaie dans un instant.</p>}
+      {searchError && <p className="muted small">La recherche n'a pas abouti. {searchError}</p>}
       {results?.length === 0 && <p className="muted">Aucun résultat pour « {query.trim()} ».</p>}
 
       <div className="poster-grid" aria-busy={skeletons > 0}>
@@ -303,7 +303,7 @@ function RateStep({ rated, toggle, remove, mode, setMode }) {
         <div ref={sentinel} className="feed-end">
           {feed.error ? (
             <>
-              <p className="muted small">Le chargement s'est arrêté ({feed.error}).</p>
+              <p className="muted small">Le chargement s'est arrêté. {feed.error}</p>
               <button className="text-button" onClick={() => loadMore(type)}>
                 Réessayer
               </button>

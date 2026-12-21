@@ -1,5 +1,23 @@
 import { useState } from 'react';
 import { passwordAuth } from '../sync.js';
+import { PASSWORD_RULES, passwordError, usernameError } from '../../lib/credentials.js';
+
+/** Règles du mot de passe, cochées au fur et à mesure de la saisie. */
+export function PasswordRules({ password }) {
+  return (
+    <ul className="password-rules" aria-label="Règles du mot de passe">
+      {PASSWORD_RULES.map((r) => {
+        const ok = r.test(password);
+        return (
+          <li key={r.label} className={ok ? 'is-ok' : undefined}>
+            <span aria-hidden="true">{ok ? '✓' : '·'}</span> {r.label}
+            <span className="visually-hidden">{ok ? ' : respecté' : ' : manquant'}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /** Identifiant + mot de passe : se connecter, ou créer son compte. */
 export function PasswordLogin() {
@@ -17,7 +35,13 @@ export function PasswordLogin() {
   };
   const submit = async (e) => {
     e.preventDefault();
-    if (signup && password !== confirm) return setError('Les deux mots de passe ne sont pas identiques.');
+    if (signup) {
+      const problem =
+        usernameError(username.trim().toLowerCase()) ??
+        passwordError(password) ??
+        (password !== confirm ? 'Les deux mots de passe ne sont pas identiques.' : null);
+      if (problem) return setError(problem);
+    }
     setBusy(true);
     setError(null);
     try {
@@ -42,13 +66,13 @@ export function PasswordLogin() {
       <input
         type="password"
         required
-        minLength={signup ? 8 : undefined}
         autoComplete={signup ? 'new-password' : 'current-password'}
-        placeholder={signup ? 'Mot de passe (8 caractères min.)' : 'Mot de passe'}
+        placeholder="Mot de passe"
         aria-label="Mot de passe"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      {signup && <PasswordRules password={password} />}
       {signup && (
         <input
           type="password"

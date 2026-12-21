@@ -10,7 +10,7 @@ export const GET = handle(async (q) => {
     .map((s) => s.match(/^(movie|tv):(\d+)$/))
     .filter(Boolean)
     .slice(0, MAX_ITEMS);
-  if (!items.length) throw new HttpError(400, 'items invalide');
+  if (!items.length) throw new HttpError(400, 'Aucun titre valide à analyser.');
 
   const results = await Promise.all(
     items.map(async ([, type, id]) => {

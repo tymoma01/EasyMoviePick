@@ -13,11 +13,14 @@ export default function ProviderPicker({ selected, setSelected, intro = true, co
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    if (providersCache) return;
+  const load = () => {
+    setError(null);
     api('/api/providers')
       .then(({ results }) => setAll((providersCache = results)))
       .catch((e) => setError(e.message));
+  };
+  useEffect(() => {
+    if (!providersCache) load();
   }, []);
 
   const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -30,7 +33,16 @@ export default function ProviderPicker({ selected, setSelected, intro = true, co
     return [...list].sort((a, b) => selected.includes(b.id) - selected.includes(a.id));
   }, [all, query]); // volontairement sans `selected` : la tuile ne saute pas quand on la coche
 
-  if (error) return <p className="error">Impossible de charger les plateformes : {error}</p>;
+  if (error) {
+    return (
+      <div className="error" role="alert">
+        <p>Impossible de charger les plateformes. {error}</p>
+        <button className="pill" onClick={load}>
+          Réessayer
+        </button>
+      </div>
+    );
+  }
   if (!all) return <p className="muted">Chargement des plateformes…</p>;
 
   const shown = showAll || query.trim() ? visible : visible.slice(0, Math.max(COMPACT_COUNT, selected.length));

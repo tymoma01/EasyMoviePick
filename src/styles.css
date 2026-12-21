@@ -1412,3 +1412,24 @@ img {
   font-size: var(--fs-sm);
   color: var(--ticket);
 }
+.password-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: -2px 0 0;
+  padding: 0 6px;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--brume);
+}
+.password-rules .is-ok {
+  color: var(--lune);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -26,7 +26,7 @@ const ids = (v) => (v ?? '').split(/[|,]/).filter((p) => /^\d+$/.test(p));
 export const GET = handle(async (q) => {
   const type = parseType(q.get('type'));
   const providers = ids(q.get('providers'));
-  if (!providers.length) throw new HttpError(400, 'Aucune plateforme sélectionnée');
+  if (!providers.length) throw new HttpError(400, 'Choisis au moins une plateforme dans les réglages.');
   const genres = ids(q.get('genres')).slice(0, 5);
   const people = type === 'movie' ? ids(q.get('people')).slice(0, 15) : [];
   const avoid = new Set(ids(q.get('avoidGenres')).slice(0, 5).map(Number));

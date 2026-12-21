@@ -23,12 +23,43 @@ export function useLocalStorage(key, initial) {
   return [value, set];
 }
 
-export async function api(path, params = {}) {
-  const res = await fetch(`${path}?${new URLSearchParams(params)}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
-  return data;
+/**
+ * fetch vers /api, qui renvoie le JSON ou lève une Error au message lisible :
+ * celui du serveur s'il en donne un, sinon une explication selon la panne (réseau, délai, crash…).
+ */
+export async function request(path, init) {
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') {
+      throw new Error('Le serveur met trop de temps à répondre. Vérifie ta connexion et réessaie.');
+    }
+    throw new Error(
+      navigator.onLine === false
+        ? 'Pas de connexion internet. Reconnecte-toi puis réessaie.'
+        : 'Impossible de joindre le serveur. Vérifie ta connexion et réessaie.',
+    );
+  }
+  const data = await res.json().catch(() => null);
+  if (res.ok) return data ?? {};
+  if (data?.error) throw new Error(data.error);
+  throw new Error(httpError(res.status, path));
 }
+
+/** Réponse d'erreur sans message (page d'erreur Vercel, fonction plantée, route absente…). */
+function httpError(status, path) {
+  const route = path.split('?')[0];
+  if (status === 404) return `Service introuvable (${route}) : le déploiement est peut-être incomplet.`;
+  if (status === 504) return 'Le serveur a mis trop de temps à répondre. Réessaie dans un instant.';
+  if (status === 429) return 'Trop de demandes : patiente quelques secondes puis réessaie.';
+  if (status >= 500) {
+    return `Le serveur a planté (erreur ${status} sur ${route}). Réessaie ; si ça continue, regarde les logs Vercel.`;
+  }
+  return `Demande refusée par le serveur (erreur ${status} sur ${route}).`;
+}
+
+export const api = (path, params = {}) => request(`${path}?${new URLSearchParams(params)}`);
 
 export const itemKey = (type, id) => `${type}:${id}`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
