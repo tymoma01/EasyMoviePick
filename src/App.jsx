@@ -65,6 +65,10 @@ export default function App() {
   const [daily, setDaily] = useLocalStorage('emp.draw', null);
   const [initial] = useState(() => restoreDraw(daily, type));
   const todayDraw = restoreDraw(daily, type);
+  // Réglages du tirage (plateformes, filtres, envie) : s'ils changent, on peut retirer le même jour.
+  const settingsKey = JSON.stringify([[...providers].sort((a, b) => a - b), filters]);
+  const stale = (d) => !!d && d.settings !== undefined && d.settings !== settingsKey;
+  const drawStale = stale(todayDraw);
 
   const [rating, setRating] = useState(false); // le choix « aimé / sans plus / pas aimé » est ouvert
   const [watching, setWatching] = useState(initial?.watching ?? false); // « Je regarde » : le tirage est fini pour ce soir
@@ -99,7 +103,12 @@ export default function App() {
   useEffect(() => {
     if (mode !== 'result' || loading || !Object.keys(slots).length) return;
     const day = localDay();
-    setDaily((d) => ({ ...(d?.day === day ? d : { day }), [type]: { slots, active, watching } }));
+    setDaily((d) => {
+      const prev = d?.day === day ? d : { day };
+      // Le tirage garde les réglages avec lesquels il a été fait (pas ceux changés depuis).
+      const settings = prev[type]?.settings ?? settingsKey;
+      return { ...prev, [type]: { slots, active, watching, settings } };
+    });
   }, [mode, loading, slots, active, watching, type, setDaily]);
 
   /** `taken` : titres déjà retenus pour les autres tickets du tirage (complété ici, pour éviter les doublons). */
@@ -169,7 +178,10 @@ export default function App() {
         setError('Choisis au moins une plateforme dans les réglages.');
         return;
       }
-      if (!only && restoreDraw(daily, type)) return; // déjà tiré aujourd'hui
+      const today = restoreDraw(daily, type);
+      if (!only && today && !stale(today)) return; // déjà tiré aujourd'hui, avec ces réglages
+      // Nouveau tirage complet : il prendra les réglages actuels.
+      if (!only && today) setDaily((d) => ({ ...d, [type]: undefined }));
       const id = ++requestId.current;
       const t = type;
       const keys = only ? [only] : FLAVORS.map((f) => f.key);
@@ -223,7 +235,7 @@ export default function App() {
       setStamped(false);
       setWatching(false);
     },
-    [seen, type, providers, ticket, slots, active, drawOne, daily],
+    [seen, type, providers, ticket, slots, active, drawOne, daily, settingsKey],
   );
 
   const markSeen = async (statut) => {
@@ -495,6 +507,15 @@ export default function App() {
           </div>
         </div>
 
+        {mode === 'result' && drawStale && !loading && !settingsOpen && (
+          <div className="error" role="status">
+            <p>Tes réglages ont changé depuis ce tirage.</p>
+            <button className="text-button" onClick={() => draw()}>
+              Refaire le tirage
+            </button>
+          </div>
+        )}
+
         {error && (
           <div className="error" role="alert">
             <p>{error}</p>
@@ -508,7 +529,19 @@ export default function App() {
 
         {mode === 'home' && (
           <div className="home-actions">
-            {todayDraw ? (
+            {drawStale ? (
+              <>
+                <button className="draw-button" onClick={() => draw()} disabled={loading}>
+                  {loading ? 'Tirage…' : 'Refaire le tirage'}
+                </button>
+                <p className="home-note">
+                  Tes réglages ont changé depuis ton tirage du jour.{' '}
+                  <button className="link-button" onClick={() => showDraw(todayDraw)}>
+                    Revoir l'ancien
+                  </button>
+                </p>
+              </>
+            ) : todayDraw ? (
               <>
                 <button className="draw-button" onClick={() => showDraw(todayDraw)}>
                   Revoir mon tirage
