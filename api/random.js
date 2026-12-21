@@ -3,7 +3,7 @@
 // `withoutGenres` / `noAnime` : exclusions permanentes des réglages (jamais proposés).
 // `flavor` restreint le tirage à un profil : un classique, une pépite peu connue, un titre facile à regarder.
 // `withGenres` / `fromYear` / `toYear` filtrent strictement (une « envie » ponctuelle : un des genres, sortie dans la période).
-// Renvoie ~20 à 60 candidats dispo sur les plateformes, ordonnés du plus au moins probable.
+// Renvoie ~20 à 60 candidats dispo sur une des plateformes (tirée au hasard, à parts égales), ordonnés du plus au moins probable.
 // Sans goûts : une page TMDB aléatoire. Avec `genres` (ordre = préférence) et `people` (films
 // uniquement : TMDB ne filtre pas les séries par personne), on ajoute des pages « du même genre »
 // et « avec les mêmes personnes », puis un tirage pondéré favorise ce qui colle aux goûts
@@ -56,12 +56,19 @@ export const GET = handle(async (q) => {
   }
   if (noAnime) params.without_keywords = ANIME_KEYWORD;
 
-  const [random, byPeople, byGenre] = await Promise.all([
-    randomPage(type, params, MAX_PAGE),
-    people.length ? randomPage(type, { ...params, with_people: people.join('|') }, TASTE_PAGES) : null,
-    // Avec un filtre de genres strict, la page « goûts par genre » l'écraserait : la pondération suffit.
-    genres.length && !withGenres.length ? randomPage(type, { ...params, with_genres: genres.slice(0, 3).join('|') }, TASTE_PAGES) : null,
-  ]);
+  const fetchPages = (p) =>
+    Promise.all([
+      randomPage(type, p, MAX_PAGE),
+      people.length ? randomPage(type, { ...p, with_people: people.join('|') }, TASTE_PAGES) : null,
+      // Avec un filtre de genres strict, la page « goûts par genre » l'écraserait : la pondération suffit.
+      genres.length && !withGenres.length ? randomPage(type, { ...p, with_genres: genres.slice(0, 3).join('|') }, TASTE_PAGES) : null,
+    ]);
+  // Une plateforme au hasard par tirage : sinon le plus gros catalogue (Netflix) écrase les autres.
+  // Si elle n'a rien pour ces filtres, on retombe sur toutes les plateformes.
+  const one = providers[Math.floor(Math.random() * providers.length)];
+  let pages = await fetchPages({ ...params, with_watch_providers: one });
+  if (providers.length > 1 && !pages[0].length) pages = await fetchPages(params);
+  const [random, byPeople, byGenre] = pages;
 
   // Poids d'un genre : le 1er préféré vaut genres.length, le dernier 1.
   const genreWeight = new Map(genres.map((g, i) => [Number(g), genres.length - i]));
