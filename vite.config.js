@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-const API_ROUTES = new Set(['random', 'details', 'providers', 'search', 'suggestions', 'taste', 'profile', 'logout', 'account']);
+const API_ROUTES = new Set(['random', 'details', 'providers', 'search', 'suggestions', 'taste', 'profile', 'logout', 'account', 'watchlist']);
 
 /**
  * Sert les fonctions api/*.js (format Vercel : export GET|PUT(Request) → Response)

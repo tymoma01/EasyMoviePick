@@ -202,3 +202,6 @@ export const FLAVORS = [
   { key: 'niche', label: 'Une pépite' },
   { key: 'easy', label: 'Facile à regarder' },
 ];
+
+/** Ticket prioritaire (montré en premier), quand la liste « à voir » a des titres de ce type : piochés parmi ceux dispo sur mes plateformes. */
+export const LIST_FLAVOR = { key: 'list', label: 'De ma liste' };

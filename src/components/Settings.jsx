@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import ProviderPicker from './ProviderPicker.jsx';
+import WatchlistTab, { ImportBox } from './WatchlistTab.jsx';
 import { GENRES, EXCLUDABLE, DECADES, periodRange, togglePeriod, periodLabel } from '../lib.js';
 import { LIKED, DISLIKED, SEEN, isRated } from '../taste.js';
 import { authAvailable, currentUser, logout, changePassword, lastSyncError } from '../sync.js';
@@ -15,6 +16,7 @@ const RATINGS = [
 const TABS = [
   { id: 'providers', label: 'Plateformes' },
   { id: 'filters', label: 'Filtres' },
+  { id: 'watchlist', label: 'À voir' },
   { id: 'seen', label: 'Déjà vus' },
   ...(authAvailable() ? [{ id: 'account', label: 'Compte' }] : []),
 ];
@@ -31,7 +33,7 @@ const RUNTIME_OPTIONS = [
   ['150', '2 h 30'],
 ];
 
-export default function Settings({ open, initialTab, type, onClose, providers, setProviders, filters, setFilters, seen, setSeen, onRate, onEditTaste }) {
+export default function Settings({ open, initialTab, type, onClose, providers, setProviders, filters, setFilters, seen, setSeen, watchlist, setWatchlist, onRate, onEditTaste }) {
   const dialog = useRef(null);
   const [tab, setTab] = useState('providers');
 
@@ -70,6 +72,7 @@ export default function Settings({ open, initialTab, type, onClose, providers, s
             >
               {t.label}
               {t.id === 'providers' && <span className="tab-badge">{providers.length}</span>}
+              {t.id === 'watchlist' && watchlist.length > 0 && <span className="tab-badge">{watchlist.length}</span>}
               {t.id === 'seen' && seen.length > 0 && <span className="tab-badge">{seen.length}</span>}
             </button>
           ))}
@@ -78,6 +81,9 @@ export default function Settings({ open, initialTab, type, onClose, providers, s
         <div className="sheet-body">
           {tab === 'providers' && open && <ProviderPicker selected={providers} setSelected={setProviders} />}
           {tab === 'filters' && <FiltersTab type={type} filters={filters} setFilters={setFilters} />}
+          {tab === 'watchlist' && open && (
+            <WatchlistTab watchlist={watchlist} setWatchlist={setWatchlist} providers={providers} seen={seen} setSeen={setSeen} />
+          )}
           {tab === 'seen' && <SeenTab seen={seen} setSeen={setSeen} onRate={onRate} onEditTaste={onEditTaste} />}
           {tab === 'account' && <AccountTab />}
         </div>
@@ -188,6 +194,7 @@ function FilterGroup({ label, hint, options, value, onChange }) {
 
 function SeenTab({ seen, setSeen, onRate, onEditTaste }) {
   const ratedCount = seen.filter(isRated).length;
+  const seenKeys = new Set(seen.map((s) => `${s.type}:${s.tmdb_id}`));
   return (
     <>
       <div className="taste-box">
@@ -200,6 +207,7 @@ function SeenTab({ seen, setSeen, onRate, onEditTaste }) {
           Modifier mes goûts
         </button>
       </div>
+      <ImportBox toSeen seenKeys={seenKeys} setSeen={setSeen} />
       {seen.length ? <SeenList seen={seen} setSeen={setSeen} onRate={onRate} /> : (
         <p className="muted">Rien pour l'instant. Appuie sur « Déjà vu » quand un titre te dit quelque chose.</p>
       )}

@@ -10,6 +10,7 @@ import {
   periodLabel,
   DEFAULT_PROVIDERS,
   FLAVORS,
+  LIST_FLAVOR,
 } from './lib.js';
 import TypeToggle from './components/TypeToggle.jsx';
 import Ticket from './components/Ticket.jsx';
@@ -25,6 +26,7 @@ const STAMP_MS = 520; // on laisse voir le tampon avant d'arracher
 const STAMPS = { [LIKED]: 'Aimé', [SEEN]: 'Vu', [DISLIKED]: 'Bof' };
 const MAX_SKIPS = 3; // « Autre » par proposition et par tirage ; « Déjà vu » ne compte pas
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const shuffle = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(([, v]) => v);
 const localDay = () => new Date().toLocaleDateString('sv'); // AAAA-MM-JJ, à l'heure locale
 
 /** Le tirage du jour pour ce type, prêt à afficher (`pos` ramené sur un ticket existant). */
@@ -52,6 +54,8 @@ export default function App() {
    * les recommandations.
    */
   const [seen, setSeen] = useLocalStorage('emp.seen', []);
+  /** Liste « à voir » : {tmdb_id, type, titre, poster, year, date_ajout}[] (importée ou ajoutée dans les réglages). */
+  const [watchlist, setWatchlist] = useLocalStorage('emp.watchlist', []);
   const [onboarded, setOnboarded] = useLocalStorage('emp.onboarded', false);
   const [editingTaste, setEditingTaste] = useState(false);
 
@@ -66,7 +70,11 @@ export default function App() {
   const [initial] = useState(() => restoreDraw(daily, type));
   const todayDraw = restoreDraw(daily, type);
   // Réglages du tirage (plateformes, filtres, envie) : s'ils changent, on peut retirer le même jour.
-  const settingsKey = JSON.stringify([[...providers].sort((a, b) => a - b), filters]);
+  // La liste « à voir » n'y entre que si elle existe : les tirages faits avant elle restent valables.
+  const listKeys = watchlist.map((w) => itemKey(w.type, w.tmdb_id)).sort();
+  const settingsKey = JSON.stringify([[...providers].sort((a, b) => a - b), filters, ...(listKeys.length ? [listKeys] : [])]);
+  // Les titres de ma liste passent en premier : le ticket « De ma liste » est le premier, et c'est lui qu'on montre.
+  const flavors = watchlist.some((w) => w.type === type) ? [LIST_FLAVOR, ...FLAVORS] : FLAVORS;
   const stale = (d) => !!d && d.settings !== undefined && d.settings !== settingsKey;
   const drawStale = stale(todayDraw);
 
@@ -97,7 +105,7 @@ export default function App() {
 
   useEffect(() => {
     pools.current = {};
-  }, [providers, filters, tasteKey]);
+  }, [providers, filters, tasteKey, watchlist]);
 
   // Sauvegarde le tirage affiché dès qu'il change (pas pendant un tirage, où un ticket peut manquer).
   useEffect(() => {
@@ -115,6 +123,7 @@ export default function App() {
   const nextCandidate = useCallback(
     async (t, flavor, seenKeys, taken) => {
       const poolKey = `${t}:${flavor}`;
+      const fromList = flavor === LIST_FLAVOR.key;
       for (let refill = 0; refill < 6; refill++) {
         const pool = pools.current[poolKey] ?? [];
         while (pool.length) {
@@ -124,6 +133,11 @@ export default function App() {
             taken.add(k);
             return c;
           }
+        }
+        if (fromList) {
+          if (refill > 0) throw new Error("Tu as fait le tour des titres de ta liste dispo sur tes plateformes.");
+          pools.current[poolKey] = await availableFromList(t, seenKeys);
+          continue;
         }
         const { results } = await api('/api/random', {
           type: t,
@@ -147,8 +161,22 @@ export default function App() {
       }
       throw new Error('Tous les titres tirés étaient déjà vus ou écartés. Tire à nouveau, ou élargis tes filtres.');
     },
-    [providers, filters, profile],
+    [providers, filters, profile, watchlist],
   );
+
+  /** Titres « à voir » de ce type, pas encore vus et inclus dans un de mes abonnements, mélangés. */
+  const availableFromList = async (t, seenKeys) => {
+    const items = watchlist.filter((w) => w.type === t && !seenKeys.has(itemKey(t, w.tmdb_id)));
+    const noun = t === 'movie' ? 'film' : 'série';
+    if (!items.length) throw new Error(`Tu as déjà vu tous les titres (${noun}s) de ta liste à voir.`);
+    const { results } = await api('/api/watchlist', {
+      items: items.map((w) => itemKey(t, w.tmdb_id)).join('|'),
+      providers: providers.join('|'),
+    });
+    const available = results.filter((r) => r.providers.length);
+    if (!available.length) throw new Error(`Aucun(e) ${noun} de ta liste à voir n'est sur tes plateformes en ce moment.`);
+    return shuffle(available);
+  };
 
   /** Tire un ticket d'un profil donné, fiche complète et images préchargées. */
   const drawOne = useCallback(
@@ -159,7 +187,8 @@ export default function App() {
       for (let attempt = 0; ; attempt++) {
         const c = await nextCandidate(t, flavor, seenKeys, taken);
         d = await api('/api/details', { type: t, id: c.id });
-        if (attempt >= 2 || !repelledBy(d, profile).length) break;
+        // Un titre qu'on a mis soi-même dans sa liste n'est jamais écarté.
+        if (attempt >= 2 || flavor === LIST_FLAVOR.key || !repelledBy(d, profile).length) break;
         skipped.current.add(itemKey(t, c.id));
       }
       await Promise.all([preloadImage(d.poster), preloadImage(d.backdrop)]);
@@ -184,7 +213,7 @@ export default function App() {
       if (!only && today) setDaily((d) => ({ ...d, [type]: undefined }));
       const id = ++requestId.current;
       const t = type;
-      const keys = only ? [only] : FLAVORS.map((f) => f.key);
+      const keys = only ? [only] : flavors.map((f) => f.key);
       setLoading(true);
       setError(null);
 
@@ -224,9 +253,9 @@ export default function App() {
       } else {
         // Un profil sans résultat (envie trop étroite) n'a simplement pas de ticket.
         setSlots(Object.fromEntries(keys.map((k) => [k, { list: drawn[k] ? [drawn[k]] : [], pos: 0, skips: 0 }])));
-        const first = FLAVORS.find((f) => drawn[f.key]);
+        const first = flavors.find((f) => drawn[f.key]);
         if (first) {
-          setActive((a) => (drawn[a] ? a : first.key));
+          setActive((a) => (drawn[LIST_FLAVOR.key] ? LIST_FLAVOR.key : drawn[a] ? a : first.key));
           setMode('result');
         } else if (failed) setError(failed.reason.message);
       }
@@ -235,7 +264,7 @@ export default function App() {
       setStamped(false);
       setWatching(false);
     },
-    [seen, type, providers, ticket, slots, active, drawOne, daily, settingsKey],
+    [seen, type, providers, ticket, slots, active, drawOne, daily, settingsKey, flavors],
   );
 
   const markSeen = async (statut) => {
@@ -442,7 +471,7 @@ export default function App() {
 
         {mode === 'result' && !watching && (
           <div className="flavors" role="tablist" aria-label="Trois propositions">
-            {FLAVORS.map((f) => {
+            {flavors.map((f) => {
               const d = shown(f.key);
               const disabled = !d && f.key !== active;
               return (
@@ -497,7 +526,7 @@ export default function App() {
                 key={`${active}:${ticket.type}:${ticket.id}`}
                 item={ticket}
                 myProviders={providers}
-                why={whyForYou(ticket, profile)}
+                why={active === LIST_FLAVOR.key ? ['Dans ta liste à voir'] : whyForYou(ticket, profile)}
                 leaving={leaving}
                 stamped={stamped}
               />
@@ -655,6 +684,8 @@ export default function App() {
         setFilters={setFilters}
         seen={seen}
         setSeen={setSeen}
+        watchlist={watchlist}
+        setWatchlist={setWatchlist}
         onRate={rate}
         onEditTaste={() => {
           setSettingsOpen(false);

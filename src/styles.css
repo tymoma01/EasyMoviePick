@@ -826,6 +826,24 @@ img {
   text-overflow: ellipsis;
 }
 
+/* ---------- Liste « à voir » ---------- */
+.watch-available {
+  color: var(--ticket);
+}
+.import-box {
+  margin: 4px 0 18px;
+}
+.import-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.import-text {
+  resize: vertical;
+  min-height: 120px;
+  margin-bottom: 8px;
+}
+
 /* ---------- Grand écran : ticket horizontal ---------- */
 @media (min-width: 820px) {
   .dispenser,

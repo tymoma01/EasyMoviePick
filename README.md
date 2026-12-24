@@ -23,6 +23,7 @@ dans les variables d'environnement. Le front est buildé dans `dist/`, `api/*.js
 |---|---|
 | `api/random.js` | `/api/random?type=&providers=&minRating=&maxRuntime=` → une page `/discover` aléatoire (≤ 500), mélangée |
 | `api/details.js` | `/api/details?type=&id=` → fiche FR + IMDb id + plateformes FR (1 appel TMDB) + notes OMDb |
+| `api/watchlist.js` | `/api/watchlist?items=movie:603\|tv:1399&providers=` → pour chaque titre de la liste « à voir », mes plateformes FR qui l'incluent dans l'abonnement |
 | `api/providers.js` | `/api/providers` → plateformes FR (films + séries) pour l'écran réglages |
 | `lib/tmdb.js` | client TMDB (clé v3 ou jeton v4), helpers |
 | `src/App.jsx` | écran principal, logique de tirage, stockage `localStorage` |
@@ -32,8 +33,12 @@ dans les variables d'environnement. Le front est buildé dans `dist/`, `api/*.js
 les « Autre » de la session, puis pioche dedans. Résultat : 1 appel `/api/random` pour ~20 tirages,
 et OMDb n'est appelé que sur le titre affiché.
 
+**Liste « à voir »** : Réglages → À voir (recherche, ou import d'une liste collée, un titre par ligne).
+Dès qu'elle contient des titres du type affiché, le tirage commence par un ticket « De ma liste », affiché en premier, pioché au hasard
+parmi ceux pas encore vus et dispo sur mes plateformes (sinon, on montre les trois autres comme avant).
+
 **Stockage** : `localStorage` — `emp.seen` (`{tmdb_id, type, titre, date_ajout, statut}`),
-`emp.providers`, `emp.filters` (dont `exclude` : genres toujours exclus), `emp.type`. La liste des déjà vus est consultable/éditable dans les réglages.
+`emp.watchlist` (liste « à voir » : `{tmdb_id, type, titre, poster, year, date_ajout}`), `emp.providers`, `emp.filters` (dont `exclude` : genres toujours exclus), `emp.type`. La liste des déjà vus est consultable/éditable dans les réglages.
 
 **Comptes et synchro (optionnels)** : avec `DATABASE_URL` et `AUTH_SECRET`, on peut créer un compte
 identifiant + mot de passe (`api/account.js`, scrypt, blocage 15 min après 10 échecs, changement de mot de passe dans Réglages → Compte). Un appareil neuf
