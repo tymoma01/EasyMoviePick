@@ -84,7 +84,7 @@ export default function Settings({ open, initialTab, type, onClose, providers, s
           {tab === 'watchlist' && open && (
             <WatchlistTab watchlist={watchlist} setWatchlist={setWatchlist} providers={providers} seen={seen} setSeen={setSeen} />
           )}
-          {tab === 'seen' && <SeenTab seen={seen} setSeen={setSeen} onRate={onRate} onEditTaste={onEditTaste} />}
+          {tab === 'seen' && <SeenTab seen={seen} setSeen={setSeen} watchlist={watchlist} setWatchlist={setWatchlist} onRate={onRate} onEditTaste={onEditTaste} />}
           {tab === 'account' && <AccountTab />}
         </div>
       </div>
@@ -192,9 +192,10 @@ function FilterGroup({ label, hint, options, value, onChange }) {
   );
 }
 
-function SeenTab({ seen, setSeen, onRate, onEditTaste }) {
+function SeenTab({ seen, setSeen, watchlist, setWatchlist, onRate, onEditTaste }) {
   const ratedCount = seen.filter(isRated).length;
   const seenKeys = new Set(seen.map((s) => `${s.type}:${s.tmdb_id}`));
+  const inList = new Set(watchlist.map((w) => `${w.type}:${w.tmdb_id}`));
   return (
     <>
       <div className="taste-box">
@@ -207,7 +208,7 @@ function SeenTab({ seen, setSeen, onRate, onEditTaste }) {
           Modifier mes goûts
         </button>
       </div>
-      <ImportBox toSeen seenKeys={seenKeys} setSeen={setSeen} />
+      <ImportBox toSeen inList={inList} seenKeys={seenKeys} setWatchlist={setWatchlist} setSeen={setSeen} />
       {seen.length ? <SeenList seen={seen} setSeen={setSeen} onRate={onRate} /> : (
         <p className="muted">Rien pour l'instant. Appuie sur « Déjà vu » quand un titre te dit quelque chose.</p>
       )}

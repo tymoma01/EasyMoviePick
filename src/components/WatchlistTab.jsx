@@ -69,7 +69,12 @@ export default function WatchlistTab({ watchlist, setWatchlist, providers, seen,
 
   const inList = useMemo(() => new Set(watchlist.map((w) => itemKey(w.type, w.tmdb_id))), [watchlist]);
   const seenKeys = useMemo(() => new Set(seen.map((s) => itemKey(s.type, s.tmdb_id))), [seen]);
-  const add = (r) => setWatchlist((list) => (inList.has(itemKey(r.type, r.id)) ? list : [entryOf(r), ...list]));
+  // Le dernier ajout fait foi : un titre ajouté à la liste quitte les déjà vus.
+  const add = (r) => {
+    const k = itemKey(r.type, r.id);
+    setWatchlist((list) => (inList.has(k) ? list : [entryOf(r), ...list]));
+    if (seenKeys.has(k)) setSeen((list) => list.filter((s) => itemKey(s.type, s.tmdb_id) !== k));
+  };
   const remove = (w) => setWatchlist((list) => list.filter((x) => x !== w));
 
   useEffect(() => {
@@ -230,21 +235,37 @@ export function ImportBox({ toSeen = false, inList = new Set(), seenKeys, setWat
     };
     await Promise.all(Array.from({ length: IMPORT_CONCURRENCY }, worker));
     const missing = lines.filter((_, i) => !found[i]).map((l) => l.title);
-    const fresh = new Map();
-    const watched = new Map(); // cochés : rejoignent les déjà vus, pas la liste
-    let already = 0;
+    // Le dernier ajout fait foi (dans le texte collé comme avec ce qui existait) : un titre mis à voir
+    // quitte les déjà vus, et inversement. Coller de nouveau une liste annule donc un import au mauvais endroit.
+    const wanted = new Map(); // → liste « à voir »
+    const watched = new Map(); // → déjà vus (tout, avec `toSeen` ; sinon les lignes cochées ✅)
     found.forEach((r, i) => {
       if (!r) return;
       const k = itemKey(r.type, r.id);
-      if (toSeen || lines[i].seen) {
-        if (seenKeys.has(k) || watched.has(k)) toSeen && already++;
-        else watched.set(k, { ...entryOf(r), statut: SEEN });
-      } else if (inList.has(k) || fresh.has(k)) already++;
-      else fresh.set(k, entryOf(r));
+      const [to, from] = toSeen || lines[i].seen ? [watched, wanted] : [wanted, watched];
+      from.delete(k);
+      to.set(k, entryOf(r));
     });
-    if (fresh.size) setWatchlist((list) => [...fresh.values(), ...list]);
-    if (watched.size) setSeen((list) => [...[...watched.values()].map(({ year, ...e }) => e), ...list]);
-    setReport({ added: fresh.size, already, watched: watched.size, missing });
+    const newWanted = [...wanted].filter(([k]) => !inList.has(k)).map(([, e]) => e);
+    const newWatched = [...watched].filter(([k]) => !seenKeys.has(k)).map(([, { year, ...e }]) => ({ ...e, statut: SEEN }));
+    const leftSeen = [...wanted.keys()].filter((k) => seenKeys.has(k)).length;
+    const leftList = [...watched.keys()].filter((k) => inList.has(k)).length;
+    const keyOf = (x) => itemKey(x.type, x.tmdb_id);
+    if (newWanted.length || leftList) {
+      setWatchlist((list) => [...newWanted, ...list.filter((w) => !watched.has(keyOf(w)))]);
+    }
+    if (newWatched.length || leftSeen) {
+      setSeen((list) => [...newWatched, ...list.filter((s) => !wanted.has(keyOf(s)))]);
+    }
+    const target = toSeen ? watched : wanted;
+    setReport({
+      added: newWanted.length,
+      watched: newWatched.length,
+      already: target.size - (toSeen ? newWatched.length : newWanted.length),
+      leftSeen,
+      leftList,
+      missing,
+    });
     setText(missing.join('\n')); // ce qui n'a pas été trouvé reste là, à corriger
     setBusy(false);
   };
@@ -254,8 +275,8 @@ export function ImportBox({ toSeen = false, inList = new Set(), seenKeys, setWat
       <summary>Importer une liste</summary>
       <p className="muted small">
         Colle ta liste (depuis Notes, par exemple) : un titre par ligne. Ajoute l'année pour lever un doute, ex. « Dune
-        (2021) ».{toSeen ? ' Ils ne te seront plus proposés.' : ' Un titre coché ✅ va dans tes déjà vus.'} Vérifie
-        ensuite que c'est le bon titre qui a été retenu.
+        (2021) ».{toSeen ? ' Ils ne te seront plus proposés et quittent la liste à voir.' : ' Un titre coché ✅ va dans tes déjà vus ; les autres quittent les déjà vus s\'ils y étaient.'}{' '}
+        Vérifie ensuite que c'est le bon titre qui a été retenu.
       </p>
       <textarea
         className="search import-text"
@@ -271,6 +292,8 @@ export function ImportBox({ toSeen = false, inList = new Set(), seenKeys, setWat
             : `${report.added} ajouté${report.added > 1 ? 's' : ''}`}
           {report.already > 0 && `, ${report.already} déjà ${toSeen ? 'dans tes vus' : 'dans la liste'}`}
           {!toSeen && report.watched > 0 && `, ${report.watched} coché${report.watched > 1 ? 's' : ''} ajouté${report.watched > 1 ? 's' : ''} aux déjà vus`}
+          {report.leftSeen > 0 && `, ${report.leftSeen} retiré${report.leftSeen > 1 ? 's' : ''} des déjà vus`}
+          {report.leftList > 0 && `, ${report.leftList} retiré${report.leftList > 1 ? 's' : ''} de la liste à voir`}
           {report.missing.length > 0 && `. Pas trouvé (laissé ci-dessus) : ${report.missing.join(', ')}`}.
         </p>
       )}
